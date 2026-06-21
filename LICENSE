@@ -1,0 +1,15 @@
+This driver is licensed under the GNU General Public License version 2,
+as published by the Free Software Foundation.
+
+  SPDX-License-Identifier: GPL-2.0-only
+
+Each source file carries an SPDX "GPL-2.0-only" header, which is the
+authoritative license marker. The full text of the GNU GPL version 2 is
+available at:
+
+  https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt
+
+Based on the upstream Linux kernel mt7601u driver:
+  Copyright (C) 2014 Felix Fietkau <nbd@openwrt.org>
+  Copyright (C) 2015 Jakub Kicinski <kubakici@wp.pl>
+AP-beaconing and injection patches added on top, same license.
