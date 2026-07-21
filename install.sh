@@ -1,7 +1,7 @@
 #!/bin/sh
 # mt7601u (AP/STA/Monitor/Injection) installer
-# Builds from source if kernel headers are present, otherwise installs the
-# bundled prebuilt module for 6.12.81-ophub.
+# Builds from source if kernel headers are present, otherwise tries
+# a bundled prebuilt module or auto-installs headers.
 set -e
 
 KREL=$(uname -r)
@@ -13,52 +13,42 @@ echo ">> mt7601u installer for kernel $KREL"
 [ "$(id -u)" = "0" ] || { echo "!! run as root: sudo $0"; exit 1; }
 
 detect_pm() {
-	if command -v apt >/dev/null 2>&1; then
-		PM="apt"; HD="linux-headers-"; BD="build-essential"
-	elif command -v pacman >/dev/null 2>&1; then
-		PM="pacman"; HD="linux-headers"; BD="base-devel"
-	elif command -v xbps-install >/dev/null 2>&1; then
-		PM="xbps"; HD="linux-headers-"; BD="base-devel"
-	elif command -v dnf >/dev/null 2>&1; then
-		PM="dnf"; HD="kernel-devel"; BD="gcc make perl"
-	elif command -v zypper >/dev/null 2>&1; then
-		PM="zypper"; HD="kernel-devel"; BD="gcc make"
-	else
-		echo "!! no supported package manager found."
-		echo "!! install kernel headers manually and re-run."
-		exit 1
-	fi
-	echo "   detected package manager: $PM"
+	if command -v apt >/dev/null 2>&1; then PM="apt"
+	elif command -v pacman >/dev/null 2>&1; then PM="pacman"
+	elif command -v xbps-install >/dev/null 2>&1; then PM="xbps"
+	elif command -v dnf >/dev/null 2>&1; then PM="dnf"
+	elif command -v zypper >/dev/null 2>&1; then PM="zypper"
+	else PM=""; fi
 }
 
-install_deps() {
+install_headers() {
 	major=$(echo "$KREL" | cut -d. -f1-2)
 	case $PM in
 		apt)
 			apt update >/dev/null 2>&1
-			apt install -y $BD ${HD}$major 2>/dev/null ||
-			apt install -y $BD ${HD}-$(echo "$KREL" | sed 's/-[^-]*$//')
+			apt install -y build-essential linux-headers-$major 2>/dev/null ||
+			apt install -y build-essential linux-headers-$(echo "$KREL" | sed 's/-[^-]*$//')
 			;;
 		pacman)
-			pacman -Sy --noconfirm $BD >/dev/null 2>&1
-			pacman -S --noconfirm ${HD}$major 2>/dev/null ||
-			pacman -S --noconfirm ${HD}-$(echo "$KREL" | cut -d- -f1)
+			pacman -Sy --noconfirm base-devel >/dev/null 2>&1
+			pacman -S --noconfirm linux-headers 2>/dev/null ||
+			pacman -S --noconfirm linux-headers-$major
 			;;
 		xbps)
 			xbps-install -Syu >/dev/null 2>&1
-			xbps-install -y ${HD}${major}_1 2>/dev/null ||
-			xbps-install -y ${HD}${major} 2>/dev/null ||
+			xbps-install -y linux-headers-${major}_1 2>/dev/null ||
+			xbps-install -y linux-headers-$major 2>/dev/null ||
 			xbps-install -y linux${major}-headers 2>/dev/null ||
 			{ echo "!! failed to install kernel headers"; exit 1; }
-			xbps-install -y $BD >/dev/null 2>&1 || true
+			xbps-install -y base-devel >/dev/null 2>&1 || true
 			;;
 		dnf)
-			dnf install -y ${HD}-$(uname -r) $BD 2>/dev/null ||
-			dnf install -y $HD $BD
+			dnf install -y kernel-devel-$(uname -r) gcc make perl 2>/dev/null ||
+			dnf install -y kernel-devel gcc make perl
 			;;
 		zypper)
-			zypper install -y ${HD}-$(uname -r) $BD 2>/dev/null ||
-			zypper install -y $HD $BD
+			zypper install -y kernel-devel-$(uname -r) gcc make 2>/dev/null ||
+			zypper install -y kernel-devel gcc make
 			;;
 	esac
 
@@ -92,12 +82,20 @@ if [ -d "/lib/modules/$KREL/build" ]; then
 	make -C "$HERE/source" KDIR="/lib/modules/$KREL/build"
 	install_ko "$HERE/source/mt7601u.ko"
 else
-	echo ">> no kernel headers; installing them"
-	detect_pm
-	install_deps
-	echo ">> building module"
-	make -C "$HERE/source" KDIR="/lib/modules/$KREL/build"
-	install_ko "$HERE/source/mt7601u.ko"
+	echo ">> no kernel headers; trying bundled prebuilt module"
+	PRE="$HERE/prebuilt/mt7601u-$KREL.ko"
+	if [ -f "$PRE" ]; then
+		install_ko "$PRE"
+	else
+		echo ">> no prebuilt; attempting to install headers"
+		detect_pm
+		[ -z "$PM" ] && { echo "!! no package manager detected."; echo "!! install kernel headers manually."; exit 1; }
+		echo "   detected: $PM"
+		install_headers
+		echo ">> building module"
+		make -C "$HERE/source" KDIR="/lib/modules/$KREL/build"
+		install_ko "$HERE/source/mt7601u.ko"
+	fi
 fi
 
 echo ">> reloading module"
