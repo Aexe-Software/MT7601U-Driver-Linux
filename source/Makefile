@@ -1,7 +1,7 @@
 # Out-of-tree build wrapper for the upstream mt7601u driver.
 KDIR ?= /lib/modules/$(shell uname -r)/build
 PWD := $(shell pwd)
-BUILD_CC ?= gcc-15
+BUILD_CC ?= gcc
 obj-m += mt7601u.o
 mt7601u-objs := core.o debugfs.o dma.o eeprom.o init.o mac.o main.o mcu.o phy.o trace.o tx.o usb.o util.o
 ccflags-y += -I$(PWD)
